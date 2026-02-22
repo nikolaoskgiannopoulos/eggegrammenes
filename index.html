@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3.1 Εγγεγραμμένες Γωνίες - Σχολικό Βιβλίο</title>
+    <style>
+        :root {
+            --primary: #2563eb; --secondary: #64748b; --success: #16a34a;
+            --bg: #f8fafc; --panel: #ffffff; --accent: #f59e0b; --text: #1e293b;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .container { max-width: 1100px; width: 95%; background: var(--panel); padding: 25px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        .mode-selector { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+        .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .active { background: var(--primary) !important; color: white !important; }
+        .wizard-content { display: grid; grid-template-columns: 1fr 400px; gap: 20px; }
+        @media (max-width: 900px) { .wizard-content { grid-template-columns: 1fr; } }
+        .canvas-area { background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; display: flex; justify-content: center; align-items: center; min-height: 500px; position: relative; }
+        .info-panel { display: flex; flex-direction: column; gap: 15px; background: #f1f5f9; padding: 20px; border-radius: 12px; }
+        .step-box { background: white; padding: 15px; border-radius: 8px; border-left: 5px solid var(--primary); }
+        .teacher-box { background: #fff7ed; border-left: 5px solid var(--accent); padding: 12px; font-size: 0.9em; border: 1px solid #fed7aa; }
+        .hidden { display: none; }
+        input { width: 70px; padding: 8px; border: 1px solid #cbd5e1; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header style="text-align:center; border-bottom:2px solid #eee; margin-bottom:20px;">
+        <h1>3.1 Εγγεγραμμένες Γωνίες</h1>
+        <h3 id="step-title" style="color:var(--primary)">Φόρτωση...</h3>
+    </header>
+
+    <div class="mode-selector">
+        <button class="btn" style="background:#ddd" id="btn-student" onclick="setMode('student')"> Μαθητής</button>
+        <button class="btn" style="background:#ddd" id="btn-teacher" onclick="setMode('teacher')"> Καθηγητής</button>
+    </div>
+
+    <div class="wizard-content">
+        <div class="canvas-area">
+            <canvas id="mainCanvas" width="550" height="500"></canvas>
+            <div id="drag-msg" style="position:absolute; bottom:15px; color:#666; font-size:0.8em;"></div>
+        </div>
+
+        <div class="info-panel">
+            <div id="instruction" class="step-box"></div>
+            
+            <div id="interaction-area" class="step-box">
+                <div id="q-container"></div>
+                <button class="btn" style="background:var(--success); color:white; width:100%; margin-top:10px;" onclick="checkAnswer()">Έλεγχος</button>
+                <p id="feedback" style="text-align:center; font-weight:bold;"></p>
+            </div>
+
+            <div id="teacher-notes" class="teacher-box hidden">
+                <strong>💡 Επεξήγηση (Καθηγητής):</strong> <p id="logic-text"></p>
+            </div>
+
+            <div style="margin-top:auto; display:flex; justify-content: space-between; gap:10px;">
+                <button class="btn" style="background:var(--secondary); color:white; flex:1" onclick="prevStep()">Πίσω</button>
+                <button class="btn" style="background:var(--primary); color:white; flex:1" onclick="nextStep()">Επόμενο</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+    const cx = 275, cy = 250, r = 180;
+    let currentStep = 0, mode = 'student', isDragging = false, angleA = -Math.PI/2;
+
+    const steps = [
+        {
+            title: "Δραστηριότητα 1 & Πορίσματα (σ. 175-176)",
+            text: "Σύρε το σημείο Α. Παρατήρησε ότι οι εγγεγραμμένες γωνίες που βαίνουν στο ίδιο τόξο είναι ίσες (40°) και ίσες με το μισό της επίκεντρης (80°).",
+            logic: "Διδακτικός στόχος: Η οπτικοποίηση της σταθερότητας της εγγεγραμμένης γωνίας στο ίδιο τόξο.",
+            isDemo: true, draw: () => drawDemo()
+        },
+        {
+            title: "Άσκηση 1 (α) - σ. 178",
+            text: "Στο σχήμα δίνεται επίκεντρη γωνία 80°. Υπολογίστε τη γωνία φ (εγγεγραμμένη) και τη γωνία ω (επίκεντρη).",
+            logic: "Η ω είναι επίκεντρη στο ίδιο τόξο, άρα ω=80°. Η φ είναι εγγεγραμμένη, άρα φ=80/2=40°.",
+            questions: [{label: "φ =", ans: 40}, {label: "ω =", ans: 80}],
+            draw: () => drawEx1a()
+        },
+        {
+            title: "Άσκηση 2 - σ. 178",
+            text: "Το ΑΒΓΔ είναι τετράγωνο. Το Μ είναι σημείο του τόξου ΑΒ. Υπολογίστε τη γωνία ΑΜΒ.",
+            logic: "Το τόξο ΑΒ είναι 360/4=90°. Η εγγεγραμμένη ΑΜΒ είναι το μισό του τόξου, άρα 45°.",
+            questions: [{label: "∠ΑΜΒ =", ans: 45}],
+            draw: () => drawEx2()
+        },
+        {
+            title: "Άσκηση 5 - σ. 179",
+            text: "Η πλευρά ΑΒ είναι διάμετρος του κύκλου. Υπολογίστε τη γωνία x.",
+            logic: "Πόρισμα: Κάθε εγγεγραμμένη γωνία που βαίνει σε ημικύκλιο είναι ορθή (90°).",
+            questions: [{label: "x =", ans: 90}],
+            draw: () => drawEx5()
+        },
+        {
+            title: "Άσκηση 8 - σ. 179",
+            text: "Δίνεται ∠ΒΑΓ = 80°. Υπολογίστε τη γωνία x (∠ΒΔΓ).",
+            logic: "Οι γωνίες βαίνουν στο ίδιο τόξο ΒΓ, άρα είναι ίσες: x = 80°.",
+            questions: [{label: "x =", ans: 80}],
+            draw: () => drawEx8()
+        }
+    ];
+
+    function setMode(m) {
+        mode = m;
+        document.getElementById('btn-student').classList.toggle('active', m==='student');
+        document.getElementById('btn-teacher').classList.toggle('active', m==='teacher');
+        update();
+    }
+
+    function update() {
+        const s = steps[currentStep];
+        document.getElementById('step-title').innerText = s.title;
+        document.getElementById('instruction').innerText = s.text;
+        document.getElementById('logic-text').innerText = s.logic;
+        document.getElementById('teacher-notes').classList.toggle('hidden', mode==='student');
+        document.getElementById('interaction-area').classList.toggle('hidden', s.isDemo || mode==='teacher');
+        document.getElementById('drag-msg').innerText = s.isDemo ? "🖱️ Σύρε το σημείο Α στον κύκλο" : "";
+
+        const qCont = document.getElementById('q-container');
+        qCont.innerHTML = '';
+        if(s.questions) s.questions.forEach((q, i) => {
+            qCont.innerHTML += `<div style="margin:5px 0"><b>${q.label}</b> <input type="number" id="ans-${i}"></div>`;
+        });
+        document.getElementById('feedback').innerText = "";
+        s.draw();
+    }
+
+    function drawBase() {
+        ctx.clearRect(0,0,550,500);
+        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+        ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(cx,cy,4,0,7); ctx.fill();
+        ctx.font = "14px Arial"; ctx.fillText("Ο", cx+10, cy+10);
+    }
+
+    function drawPoint(ang, label, color="#000") {
+        const x = cx + r*Math.cos(ang), y = cy + r*Math.sin(ang);
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x,y,6,0,7); ctx.fill();
+        ctx.font = "bold 16px Arial"; ctx.fillText(label, x+12, y-12);
+        return {x,y};
+    }
+
+    function drawDemo() {
+        drawBase();
+        const b = 0.6, g = 2.4;
+        const pB = drawPoint(b, "Β"), pG = drawPoint(g, "Γ"), pA = drawPoint(angleA, "Α", varColor('--primary'));
+        // Arc
+        ctx.strokeStyle = varColor('--accent'); ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(cx,cy,r,b,g); ctx.stroke();
+        // Lines
+        ctx.lineWidth = 2; ctx.strokeStyle = varColor('--primary');
+        ctx.beginPath(); ctx.moveTo(pB.x,pB.y); ctx.lineTo(pA.x,pA.y); ctx.lineTo(pG.x,pG.y); ctx.stroke();
+        ctx.strokeStyle = "#666"; ctx.setLineDash([5,5]);
+        ctx.beginPath(); ctx.moveTo(pB.x,pB.y); ctx.lineTo(cx,cy); ctx.lineTo(pG.x,pG.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = varColor('--primary'); ctx.fillText("40°", pA.x-10, pA.y+30);
+        ctx.fillStyle = "#000"; ctx.fillText("80°", cx-10, cy+40);
+    }
+
+    function drawEx1a() {
+        drawBase();
+        const b = 0.5, g = 0.5 + (80*Math.PI/180), a = Math.PI*1.5;
+        const pB = drawPoint(b,"Β"), pG = drawPoint(g,"Γ"), pA = drawPoint(a,"Α");
+        ctx.strokeStyle = "#000"; ctx.beginPath(); ctx.moveTo(pB.x,pB.y); ctx.lineTo(cx,cy); ctx.lineTo(pG.x,pG.y); ctx.stroke();
+        ctx.strokeStyle = varColor('--primary'); ctx.beginPath(); ctx.moveTo(pB.x,pB.y); ctx.lineTo(pA.x,pA.y); ctx.lineTo(pG.x,pG.y); ctx.stroke();
+        ctx.fillText("80°", cx-10, cy+40); ctx.fillText("φ", pA.x-5, pA.y+25); ctx.fillText("ω", cx+10, cy+15);
+    }
+
+    function drawEx2() {
+        drawBase();
+        const pts = [1.5, 0, 0.5, 1].map(v => v*Math.PI);
+        const labels = ["Α","Β","Γ","Δ"];
+        const pos = pts.map((p,i) => drawPoint(p, labels[i]));
+        ctx.strokeStyle = "#ccc"; ctx.beginPath();
+        pos.forEach((p,i) => i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+        ctx.closePath(); ctx.stroke();
+        const pM = drawPoint(2.5, "Μ", varColor('--primary'));
+        ctx.strokeStyle = varColor('--primary'); ctx.beginPath();
+        ctx.moveTo(pos[0].x, pos[0].y); ctx.lineTo(pM.x, pM.y); ctx.lineTo(pos[1].x, pos[1].y); ctx.stroke();
+    }
+
+    function drawEx5() {
+        drawBase();
+        const pA = drawPoint(Math.PI, "Α"), pB = drawPoint(0, "Β"), pG = drawPoint(-0.8, "Γ");
+        ctx.strokeStyle = "#000"; ctx.beginPath(); ctx.moveTo(pA.x,pA.y); ctx.lineTo(pB.x,pB.y); ctx.stroke();
+        ctx.strokeStyle = varColor('--primary'); ctx.beginPath();
+        ctx.moveTo(pA.x,pA.y); ctx.lineTo(pG.x,pG.y); ctx.lineTo(pB.x,pB.y); ctx.stroke();
+        ctx.fillText("x", pG.x-10, pG.y+30);
+    }
+
+    function drawEx8() {
+        drawBase();
+        const b=0.6, g=2.4, a=4.0, d=5.2;
+        const pB=drawPoint(b,"Β"), pG=drawPoint(g,"Γ"), pA=drawPoint(a,"Α"), pD=drawPoint(d,"Δ");
+        ctx.strokeStyle = "#ccc"; ctx.beginPath(); ctx.moveTo(pB.x,pB.y); ctx.lineTo(pA.x,pA.y); ctx.lineTo(pG.x,pG.y); ctx.stroke();
+        ctx.strokeStyle = varColor('--primary'); ctx.beginPath(); ctx.moveTo(pB.x,pB.y); ctx.lineTo(pD.x,pD.y); ctx.lineTo(pG.x,pG.y); ctx.stroke();
+        ctx.fillText("80°", pA.x, pA.y+25); ctx.fillText("x", pD.x, pD.y+25);
+    }
+
+    function varColor(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+    function checkAnswer() {
+        const s = steps[currentStep]; let allOK = true;
+        s.questions.forEach((q,i) => { if(parseInt(document.getElementById(`ans-${i}`).value) !== q.ans) allOK = false; });
+        const f = document.getElementById('feedback');
+        f.innerText = allOK ? "✅ Σωστά!" : "❌ Λάθος, προσπάθησε ξανά.";
+        f.style.color = allOK ? "green" : "red";
+    }
+    function nextStep() { if(currentStep < steps.length-1) { currentStep++; update(); } }
+    function prevStep() { if(currentStep > 0) { currentStep--; update(); } }
+
+    canvas.addEventListener('mousedown', () => isDragging = true);
+    window.addEventListener('mouseup', () => isDragging = false);
+    canvas.addEventListener('mousemove', (e) => {
+        if(!isDragging || !steps[currentStep].isDemo) return;
+        const rect = canvas.getBoundingClientRect();
+        angleA = Math.atan2(e.clientY - rect.top - cy, e.clientX - rect.left - cx);
+        drawDemo();
+    });
+
+    setMode('student');
+</script>
+</body>
+</html>
